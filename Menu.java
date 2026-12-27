@@ -27,12 +27,15 @@ final class Menu implements Listener {
         final Inventory inv;
 
         /** A framed chest menu: purple corners, black border. */
-        Gui(String title, int rows) {
+        Gui(String title, int rows) { this(title, rows, Material.PURPLE_STAINED_GLASS_PANE); }
+
+        Gui(String title, int rows, Material accent) {
             inv = Bukkit.createInventory(this, rows * 9, text(title, NamedTextColor.DARK_PURPLE).decorate(TextDecoration.BOLD));
             for (int i = 0; i < rows * 9; i++) {
                 if (i >= 9 && i < (rows - 1) * 9 && i % 9 != 0 && i % 9 != 8) continue;
                 boolean corner = i == 0 || i == 8 || i == (rows - 1) * 9 || i == rows * 9 - 1;
-                put(i, corner ? Material.PURPLE_STAINED_GLASS_PANE : Material.BLACK_STAINED_GLASS_PANE, " ", null);
+                boolean edge = i < 9 || i >= (rows - 1) * 9;
+                put(i, corner || (accent != Material.PURPLE_STAINED_GLASS_PANE && edge) ? accent : Material.BLACK_STAINED_GLASS_PANE, " ", null);
             }
         }
         @Override public Inventory getInventory() { return inv; }
@@ -83,7 +86,7 @@ final class Menu implements Listener {
                 continue;
             }
             g.put(slot, god.icon, god.label, c -> god(p, god), god.role, "Tier " + plugin.tier(p, god) + "/3",
-                    "Passive: " + Gods.passive(god), "Ability: " + Gods.ability(god), "", "Click to view");
+                    "Ability: " + Gods.ability(god), "", "Click to view");
             g.model(slot, "relic_" + god.key());
         }
         g.put(29, Material.HEART_OF_THE_SEA, "Souls", c -> souls(p), "Withdraw and forge souls");
@@ -92,26 +95,32 @@ final class Menu implements Listener {
         g.put(33, Material.WHITE_BANNER, "Team", c -> team(p), "Manage your team");
         g.put(39, Material.CRAFTING_TABLE, "Recipes", c -> recipes(p), "Custom crafting");
         g.put(40, Material.NAME_TAG, "Discoveries", c -> discoveries(p), "Altars and titles");
+        g.put(42, Material.COMPASS, "SMP essentials", c -> smp(p), "Homes, teleports and more");
         g.put(41, Material.WRITABLE_BOOK, "Commands", c -> commands(p), "Every command in one place");
-        if (p.hasPermission("godfall.admin")) g.put(49, Material.COMMAND_BLOCK, "Admin panel", c -> admin(p, 0));
+        if (p.hasPermission("godfall.admin")) g.put(49, Material.COMMAND_BLOCK, "Admin panel", c -> admin(p));
         else g.put(49, Material.BARRIER, "Close", c -> p.closeInventory());
         p.openInventory(g.inv);
     }
 
+    /** Each god has a page framed in its own colour. */
     void god(Player p, God god) {
-        Gui g = new Gui(god.label, 5);
+        Gui g = new Gui(god.label, 6, god.pane);
         int tier = plugin.tier(p, god);
         g.put(4, god.icon, god.label, null, god.role, "Tier " + tier + "/3");
         g.model(4, "relic_" + god.key());
-        g.put(19, Material.BEACON, "Passive", null, Gods.passive(god), "Active while you carry the relic");
-        g.put(21, Material.BLAZE_POWDER, "Ability", null, Gods.ability(god), "Right-click with the relic",
+        for (int i = 1; i <= 3; i++)
+            g.put(9 + i * 2, tier >= i ? god.pane : Material.GRAY_STAINED_GLASS_PANE, "Tier " + i + (tier >= i ? " unlocked" : " locked"), null,
+                    "Passive: " + plugin.gods.passive(god, i), "Cost: " + plugin.getConfig().getInt("costs.tier" + i) + " souls");
+        g.put(29, Material.BLAZE_POWDER, Gods.ability(god), null, "Right-click the relic",
                 "Cooldown " + (int) plugin.num(god, "cooldown") + "s");
-        g.put(23, Material.MAP, "Altar clue", null, god.clue);
-        if (tier < 3) g.put(25, Material.EXPERIENCE_BOTTLE, "Upgrade to tier " + (tier + 1), c -> upgrade(p, god, tier),
+        g.put(31, Material.MAP, "Altar clue", null, god.clue);
+        if (tier < 3) g.put(33, Material.EXPERIENCE_BOTTLE, "Upgrade to tier " + (tier + 1), c -> upgrade(p, god, tier),
                 plugin.getConfig().getInt("costs.tier" + (tier + 1)) + " souls");
-        else g.put(25, Material.EMERALD, "Maximum tier", null);
-        g.put(31, tier > 0 ? Material.LIME_DYE : Material.GRAY_DYE, "Claim relic", c -> { plugin.gods.claim(p, god); p.closeInventory(); },
+        else g.put(33, Material.EMERALD, "Maximum tier", null);
+        g.put(40, tier > 0 ? Material.LIME_DYE : Material.GRAY_DYE, "Claim relic", c -> { plugin.gods.claim(p, god); p.closeInventory(); },
                 tier > 0 ? "Replaces any relic you carry" : "Unlock tier 1 first");
+        g.model(40, "relic_" + god.key());
+        if (p.hasPermission("godfall.admin")) g.put(43, Material.COMPARATOR, "Tune " + god.label, c -> tune(p, god), "Admin only");
         nav(g, p);
         p.openInventory(g.inv);
     }
@@ -233,10 +242,42 @@ final class Menu implements Listener {
     private void recipes(Player p) {
         Gui g = new Gui("Recipes", 3);
         var c = plugin.getConfig();
-        if (c.getBoolean("recipes.cobweb")) g.put(11, Material.COBWEB, "Cobweb", null, "5 string in an X");
-        if (c.getBoolean("recipes.golden-apple")) g.put(13, Material.GOLDEN_APPLE, "Golden apple", null, "1 apple with 4 gold ingots in a plus");
-        if (c.getBoolean("recipes.soul")) g.put(15, Material.HEART_OF_THE_SEA, "Soul", x -> souls(p), "Forged in the Souls menu");
+        if (c.getBoolean("recipes.cobweb")) g.put(11, Material.COBWEB, "Cobweb", x -> recipe(p, "cobweb"), "Click to see the layout");
+        if (c.getBoolean("recipes.golden-apple")) g.put(13, Material.GOLDEN_APPLE, "Golden apple", x -> recipe(p, "golden-apple"), "Click to see the layout");
+        if (c.getBoolean("recipes.soul")) {
+            g.put(15, Material.HEART_OF_THE_SEA, "Soul", x -> recipe(p, "soul"), "Click to see the ingredients");
+            g.model(15, "soul");
+        }
         nav(g, p);
+        p.openInventory(g.inv);
+    }
+
+    private void recipe(Player p, String id) {
+        Gui g = new Gui("Recipe", 6);
+        Material o = null, s = Material.STRING, au = Material.GOLD_INGOT;
+        Material[] grid = switch (id) {
+            case "cobweb" -> new Material[]{s, o, s, o, s, o, s, o, s};
+            case "golden-apple" -> new Material[]{o, au, o, au, Material.APPLE, au, o, au, o};
+            default -> new Material[]{Material.NETHERITE_INGOT, Material.DIAMOND, Material.ECHO_SHARD,
+                    Material.GHAST_TEAR, Material.AMETHYST_SHARD, Material.GOLD_BLOCK, o, o, o};
+        };
+        int[] slots = {10, 11, 12, 19, 20, 21, 28, 29, 30};
+        for (int i = 0; i < 9; i++) {
+            if (grid[i] == null) { g.inv.setItem(slots[i], null); continue; }
+            int amount = grid[i] == Material.AMETHYST_SHARD ? 8 : grid[i] == Material.GOLD_BLOCK ? 4 : 1;
+            ItemStack it = new ItemStack(grid[i], amount);
+            g.inv.setItem(slots[i], it);
+        }
+        boolean soul = id.equals("soul");
+        g.put(22, Material.SPECTRAL_ARROW, soul ? "Soul forge" : "Crafting table", null,
+                soul ? "Order does not matter. Numbers show how many." : "Place exactly as shown");
+        g.put(24, soul ? Material.HEART_OF_THE_SEA : id.equals("cobweb") ? Material.COBWEB : Material.GOLDEN_APPLE, "Result", null);
+        if (soul) {
+            g.model(24, "soul");
+            g.put(40, Material.SMITHING_TABLE, "Forge a soul", c -> plugin.souls.forge(p), "Uses items from your inventory");
+        }
+        nav(g, p);
+        g.put(45, Material.BOOK, "All recipes", c -> recipes(p));
         p.openInventory(g.inv);
     }
 
@@ -254,11 +295,17 @@ final class Menu implements Listener {
         p.openInventory(g.inv);
     }
 
-    void commands(Player p) {
+    void commands(Player p) { commands(p, 0); }
+
+    private void commands(Player p, int page) {
         Gui g = new Gui("Commands", 6);
         List<String[]> list = new ArrayList<>(List.of(
                 new String[]{"/godfall", "Open the main menu"}, new String[]{"/godfall help", "This list"},
-                new String[]{"/balance", "Show your souls"}, new String[]{"/withdraw <amount>", "Turn souls into items"},
+                new String[]{"/smp", "Essentials menu"}, new String[]{"/sethome [name]", "Save a home"},
+                new String[]{"/home [name]", "Go home"}, new String[]{"/delhome [name]", "Delete a home"},
+                new String[]{"/spawn", "Go to spawn"}, new String[]{"/back", "Last spot"}, new String[]{"/tpa <player>", "Ask to teleport"},
+                new String[]{"/tpaccept", "Accept teleport"}, new String[]{"/craft", "Crafting table"}, new String[]{"/ec", "Ender chest"},
+                new String[]{"/trash", "Bin items"}, new String[]{"/balance", "Show your souls"}, new String[]{"/withdraw <amount>", "Turn souls into items"},
                 new String[]{"/ability use <god> [spell]", "Cast while holding the relic"},
                 new String[]{"/godfall team", "Team info"}, new String[]{"/godfall team create <name>", "Create a team"},
                 new String[]{"/godfall team invite <player>", "Invite"}, new String[]{"/godfall team accept <team>", "Accept an invite"},
@@ -271,46 +318,141 @@ final class Menu implements Listener {
                 " altar set <god>", " altar remove <god>", " altar locate <god>"})
             list.add(new String[]{"/godfall admin" + s, "Staff only"});
         int slot = 10;
-        for (String[] command : list) {
+        int skip = page * 28;
+        for (String[] command : list.subList(skip, Math.min(list.size(), skip + 28))) {
             if (slot % 9 == 8) slot += 2;
             g.put(slot++, Material.PAPER, command[0], c -> { p.closeInventory(); Godfall.say(p, command[0] + " - " + command[1]); }, command[1]);
         }
         nav(g, p);
+        if (page > 0) g.put(45, Material.SPECTRAL_ARROW, "Previous page", c -> commands(p, page - 1));
+        if (skip + 28 < list.size()) g.put(53, Material.SPECTRAL_ARROW, "Next page", c -> commands(p, page + 1));
         p.openInventory(g.inv);
     }
 
-    /** Every number and on/off switch in config.yml, editable in game. */
-    void admin(Player p, int page) {
+    void admin(Player p) {
         if (!p.hasPermission("godfall.admin")) return;
-        Gui g = new Gui("Admin " + (page + 1), 6);
+        Gui g = new Gui("Admin", 5);
+        int[] slots = {11, 13, 15, 20, 22, 24};
+        for (God god : God.values()) {
+            g.put(slots[god.ordinal()], god.icon, "Tune " + god.label, c -> tune(p, god), "Passives, ability and toggles");
+            g.model(slots[god.ordinal()], "relic_" + god.key());
+        }
+        g.put(29, Material.GOLD_INGOT, "Souls and costs", c -> settings(p, "Souls and costs", List.of("souls.", "costs."), 0));
+        g.put(30, Material.IRON_SWORD, "Rules", c -> settings(p, "Rules", List.of("rules."), 0));
+        g.put(31, Material.FIREWORK_STAR, "Particles", c -> settings(p, "Particles", List.of("effects."), 0));
+        g.put(32, Material.CRAFTING_TABLE, "Recipe switches", c -> settings(p, "Recipes", List.of("recipes."), 0));
+        g.put(33, Material.COMPASS, "SMP essentials", c -> settings(p, "Essentials", List.of("essentials."), 0));
+        nav(g, p);
+        p.openInventory(g.inv);
+    }
+
+    private void tune(Player p, God god) {
+        if (!p.hasPermission("godfall.admin")) return;
+        Gui g = new Gui("Tune " + god.label, 6, god.pane);
+        Material[] icons = {Material.SUGAR, Material.GOLDEN_PICKAXE, Material.BLAZE_POWDER, Material.IRON_CHESTPLATE,
+                Material.MAGMA_CREAM, Material.COBWEB, Material.GHAST_TEAR};
+        for (int e = 0; e < Gods.PASSIVES.size(); e++) {
+            String name = Gods.PASSIVES.get(e);
+            for (int tier = 1; tier <= 3; tier++) {
+                String key = "gods." + god.key() + "." + name + "-tier" + tier;
+                int level = plugin.getConfig().getInt(key);
+                ItemStack it = g.put(tier * 9 + 1 + e, level > 0 ? icons[e] : Material.GRAY_DYE, "Tier " + tier + " " + name.replace('-', ' '), c -> {
+                    int next = Math.max(0, Math.min(4, plugin.getConfig().getInt(key) + (c.isRightClick() ? -1 : 1)));
+                    change(p, key, next);
+                    tune(p, god);
+                }, level > 0 ? "Level " + level : "Off", "Left-click up, right-click down");
+                it.setAmount(Math.max(1, level));
+                g.inv.setItem(tier * 9 + 1 + e, it);
+            }
+        }
+        g.put(40, Material.BLAZE_ROD, "Ability settings", c -> settings(p, god.label, List.of("gods." + god.key() + "."), 0),
+                "Cooldown, damage, hearts, on/off");
+        nav(g, p);
+        g.put(45, Material.BOOK, "Admin menu", c -> admin(p));
+        p.openInventory(g.inv);
+    }
+
+    /** Edits every number and switch under the given config sections. */
+    private void settings(Player p, String title, List<String> prefixes, int page) {
+        if (!p.hasPermission("godfall.admin")) return;
+        Gui g = new Gui(title + " " + (page + 1), 6);
         var cfg = plugin.getConfig();
-        List<String> keys = cfg.getKeys(true).stream().filter(k -> cfg.get(k) instanceof Number || cfg.get(k) instanceof Boolean).toList();
+        List<String> keys = cfg.getKeys(true).stream()
+                .filter(k -> prefixes.stream().anyMatch(k::startsWith))
+                .filter(k -> cfg.get(k) instanceof Number || cfg.get(k) instanceof Boolean)
+                // Passive levels have their own grid.
+                .filter(k -> Gods.PASSIVES.stream().noneMatch(n -> k.contains("." + n + "-tier")))
+                .toList();
         for (int i = 0; i < 28 && page * 28 + i < keys.size(); i++) {
             String key = keys.get(page * 28 + i);
-            g.put(10 + i / 7 * 9 + i % 7, Material.PAPER, key, click -> edit(p, key, click, page), "Value: " + cfg.get(key),
-                    "Left +1, right -1, shift for 10", "Switches: click to toggle");
+            String label = key.substring(key.lastIndexOf('.') + 1).replace('-', ' ');
+            Object value = cfg.get(key);
+            Material icon = value instanceof Boolean b ? (b ? Material.LIME_DYE : Material.GRAY_DYE) : Material.PAPER;
+            g.put(10 + i / 7 * 9 + i % 7, icon, label, click -> {
+                Object old = cfg.get(key);
+                if (old instanceof Boolean b) change(p, key, !b);
+                else if (old instanceof Number n) {
+                    boolean fine = key.endsWith("multiplier") || key.endsWith("pull");
+                    double step = (click.isShiftClick() ? 10 : 1) * (click.isRightClick() ? -1 : 1) * (fine ? 0.1 : 1);
+                    double next = Math.max(0, Math.round((n.doubleValue() + step) * 100) / 100.0);
+                    change(p, key, !fine && next == Math.rint(next) ? (Object) (int) next : (Object) next);
+                }
+                settings(p, title, prefixes, page);
+            }, "Value: " + value, value instanceof Boolean ? "Click to toggle" : "Left up, right down, shift for bigger");
         }
         nav(g, p);
-        if (page > 0) g.put(45, Material.SPECTRAL_ARROW, "Previous page", c -> admin(p, page - 1));
-        if ((page + 1) * 28 < keys.size()) g.put(53, Material.SPECTRAL_ARROW, "Next page", c -> admin(p, page + 1));
+        g.put(46, Material.BOOK, "Admin menu", c -> admin(p));
+        if (page > 0) g.put(45, Material.SPECTRAL_ARROW, "Previous page", c -> settings(p, title, prefixes, page - 1));
+        if ((page + 1) * 28 < keys.size()) g.put(53, Material.SPECTRAL_ARROW, "Next page", c -> settings(p, title, prefixes, page + 1));
         p.openInventory(g.inv);
     }
 
-    private void edit(Player p, String key, ClickType click, int page) {
-        if (!p.hasPermission("godfall.admin")) { p.closeInventory(); return; }
-        var cfg = plugin.getConfig();
-        Object old = cfg.get(key);
-        if (old instanceof Boolean b) cfg.set(key, !b);
-        else if (old instanceof Number n) {
-            double step = (click.isShiftClick() ? 10 : 1) * (click.isRightClick() ? -1 : 1);
-            if (key.endsWith("multiplier")) step /= 10;
-            double value = Math.max(0, Math.round((n.doubleValue() + step) * 100) / 100.0);
-            cfg.set(key, value == Math.rint(value) && !key.endsWith("multiplier") ? (Object) (int) value : (Object) value);
-        }
+    private void change(Player p, String key, Object value) {
+        if (!p.hasPermission("godfall.admin")) return;
+        Object old = plugin.getConfig().get(key);
+        plugin.getConfig().set(key, value);
         plugin.saveConfig();
         plugin.souls.registerRecipes();
-        plugin.audit(p, key + " " + old + " -> " + cfg.get(key));
-        admin(p, page);
+        plugin.audit(p, key + " " + old + " -> " + value);
+    }
+
+    void smp(Player p) {
+        Gui g = new Gui("SMP Essentials", 6);
+        var c = plugin.getConfig();
+        var d = plugin.data(p);
+        if (c.getBoolean("essentials.spawn")) g.put(10, Material.GRASS_BLOCK, "Spawn", x -> run(p, "spawn"));
+        if (c.getBoolean("essentials.back")) g.put(11, Material.RECOVERY_COMPASS, "Back", x -> run(p, "back"), "Your last spot or death");
+        if (c.getBoolean("essentials.craft")) g.put(12, Material.CRAFTING_TABLE, "Crafting table", x -> run(p, "craft"));
+        if (c.getBoolean("essentials.enderchest")) g.put(13, Material.ENDER_CHEST, "Ender chest", x -> run(p, "enderchest"));
+        if (c.getBoolean("essentials.trash")) g.put(14, Material.CAULDRON, "Trash", x -> run(p, "trash"));
+        if (c.getBoolean("essentials.homes")) {
+            var homes = d.getConfigurationSection("home");
+            int slot = 19;
+            if (homes != null) for (String name : homes.getKeys(false)) {
+                if (slot > 25) break;
+                g.put(slot++, Material.RED_BED, "Home: " + name, x -> run(p, "home", name), "Click to teleport");
+            }
+            g.put(28, Material.OAK_SIGN, "Set home here", x -> { run(p, "sethome"); smp(p); }, "/sethome <name> for more");
+        }
+        if (c.getBoolean("essentials.tpa")) g.put(29, Material.ENDER_PEARL, "Teleport to a player", null, "/tpa <player>", "/tpaccept");
+        boolean hud = d.getBoolean("hud"), swap = d.getBoolean("swapcast");
+        g.put(31, hud ? Material.LIME_DYE : Material.GRAY_DYE, "Coordinates on screen: " + (hud ? "on" : "off"), x -> flip(p, "hud"), "Just for you");
+        g.put(32, swap ? Material.LIME_DYE : Material.GRAY_DYE, "Quick cast: " + (swap ? "on" : "off"), x -> flip(p, "swapcast"),
+                "Sneak + swap hands casts your", "relic from anywhere in inventory");
+        if (p.hasPermission("godfall.admin")) g.put(40, Material.COMPARATOR, "Server toggles", x -> settings(p, "Essentials", List.of("essentials."), 0), "Admin only");
+        nav(g, p);
+        p.openInventory(g.inv);
+    }
+
+    private void run(Player p, String command, String... args) {
+        p.closeInventory();
+        plugin.essentials.command(p, command, args);
+    }
+
+    private void flip(Player p, String key) {
+        plugin.data(p).set(key, !plugin.data(p).getBoolean(key));
+        plugin.save(p);
+        smp(p);
     }
 
     @EventHandler public void click(InventoryClickEvent e) {

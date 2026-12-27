@@ -37,23 +37,55 @@ final class Gods implements Listener {
         p.addPotionEffect(new PotionEffect(type, (int) (seconds * 20), level - 1, true, false, true));
     }
 
+    static final List<String> PASSIVES = List.of("speed", "haste", "strength", "resistance", "fire-resistance", "weaving", "regeneration");
+
+    static PotionEffectType type(String name) {
+        return switch (name) {
+            case "speed" -> PotionEffectType.SPEED;
+            case "haste" -> PotionEffectType.HASTE;
+            case "strength" -> PotionEffectType.STRENGTH;
+            case "resistance" -> PotionEffectType.RESISTANCE;
+            case "fire-resistance" -> PotionEffectType.FIRE_RESISTANCE;
+            case "weaving" -> PotionEffectType.WEAVING;
+            default -> PotionEffectType.REGENERATION;
+        };
+    }
+
+    String passive(God g, int tier) {
+        List<String> parts = new ArrayList<>();
+        for (String name : PASSIVES) {
+            int level = plugin.getConfig().getInt("gods." + g.key() + "." + name + "-tier" + tier);
+            if (level > 0) parts.add(name.replace('-', ' ') + " " + level);
+        }
+        double hearts = plugin.num(g, "extra-hearts-tier" + tier);
+        if (hearts > 0) parts.add("+" + (int) hearts + " hearts");
+        return parts.isEmpty() ? "none" : String.join(", ", parts);
+    }
+
     void tick() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Deque<Location> trail = trails.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>());
             trail.add(p.getLocation());
             while (trail.size() > 15) trail.poll();
 
-            // Passives come from the relic a player carries.
+            // Passives come from the relic a player carries. Levels are set per god and tier.
             God god = carried(p);
             int tier = god == null ? 0 : level(p, god);
             double health = 0;
-            if (tier >= 1) switch (god) {
-                case VEYRATH -> { effect(p, PotionEffectType.SPEED, tier >= 2 ? 2 : 1, 3); if (tier >= 3) effect(p, PotionEffectType.HASTE, 2, 3); }
-                case MALACHAR -> { effect(p, PotionEffectType.FIRE_RESISTANCE, 1, 3); if (tier >= 3) health += 2; }
-                case AURELION -> effect(p, PotionEffectType.RESISTANCE, 1, 3);
-                case ORYNDOR -> effect(p, PotionEffectType.WEAVING, 1, 3);
-                case DRAVOK -> effect(p, PotionEffectType.STRENGTH, 1, 3);
-                case ECLYRIUS -> { effect(p, PotionEffectType.SPEED, 1, 3); effect(p, PotionEffectType.FIRE_RESISTANCE, 1, 3); health += 10; }
+            if (tier >= 1) {
+                for (String name : PASSIVES) {
+                    int strength = plugin.getConfig().getInt("gods." + god.key() + "." + name + "-tier" + tier);
+                    if (strength > 0) effect(p, type(name), strength, name.equals("regeneration") ? 6 : 3);
+                }
+                health += 2 * plugin.num(god, "extra-hearts-tier" + tier);
+            }
+            long now = now();
+            for (God g : God.values()) {
+                long ready = plugin.data(p).getLong("cooldown." + g.key());
+                if (ready <= now && ready > now - 1000) {
+                    p.sendActionBar(Component.text(g.label + " is ready"));
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.6f, 1.6f);
+                }
             }
             if (active(p, "frail")) health -= plugin.num(God.AURELION, "health-penalty");
             setHealthBonus(p, health);
@@ -95,22 +127,11 @@ final class Gods implements Listener {
         ItemStack relic = new ItemStack(Material.WARPED_FUNGUS_ON_A_STICK);
         ItemMeta m = relic.getItemMeta();
         m.displayName(Component.text("Relic of " + g.label));
-        m.lore(List.of(Component.text("Passive: " + passive(g)), Component.text("Right-click: " + ability(g))));
+        m.lore(List.of(Component.text("Ability: " + ability(g)), Component.text("Right-click (main or off hand)")));
         m.setItemModel(new NamespacedKey("godfall", "relic_" + g.key()));
         m.getPersistentDataContainer().set(relicKey(), PersistentDataType.STRING, g.key());
         relic.setItemMeta(m);
         if (!p.getInventory().addItem(relic).isEmpty()) Godfall.say(p, "Make room in your inventory, then claim again.");
-    }
-
-    static String passive(God g) {
-        return switch (g) {
-            case VEYRATH -> "Speed";
-            case MALACHAR -> "Fire Resistance";
-            case AURELION -> "Resistance";
-            case ORYNDOR -> "Weaving";
-            case DRAVOK -> "Strength";
-            case ECLYRIUS -> "Speed, Fire Resistance, 15 hearts";
-        };
     }
 
     static String ability(God g) {
@@ -143,8 +164,19 @@ final class Gods implements Listener {
         use(p, g, spell);
     }
 
+    @EventHandler public void swapCast(org.bukkit.event.player.PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        God g = carried(p);
+        if (g == null || !p.isSneaking() || !plugin.data(p).getBoolean("swapcast")) return;
+        e.setCancelled(true);
+        fromKey = true;
+        try { use(p, g, plugin.data(p).getString("spell", "starfall")); } finally { fromKey = false; }
+    }
+
+    private boolean fromKey;
+
     void use(Player p, God g, String spell) {
-        if (relicGod(p.getInventory().getItemInMainHand()) != g && relicGod(p.getInventory().getItemInOffHand()) != g) {
+        if (!fromKey && relicGod(p.getInventory().getItemInMainHand()) != g && relicGod(p.getInventory().getItemInOffHand()) != g) {
             Godfall.say(p, "Hold the Relic of " + g.label + "."); return;
         }
         int tier = level(p, g);
@@ -154,7 +186,7 @@ final class Gods implements Listener {
         if (left > 0) { p.sendActionBar(Component.text(g.label + " ready in " + (left / 1000 + 1) + "s")); return; }
         boolean used = switch (g) {
             case VEYRATH -> dash(p, tier);
-            case MALACHAR -> { start(p, "pact", plugin.num(g, "duration")); plugin.data(p).set("healed", 0.0); yield true; }
+            case MALACHAR -> { start(p, "pact", plugin.num(g, "duration")); plugin.data(p).set("healed", 0.0); plugin.fx.helix(p, g); yield true; }
             case AURELION -> shield(p, tier);
             case ORYNDOR -> sight(p, tier);
             case DRAVOK -> smash(p, tier);
@@ -205,8 +237,10 @@ final class Gods implements Listener {
             double t = Math.max(0, Math.min(1, rel.dot(line) / Math.max(0.01, line.lengthSquared())));
             if (rel.distance(line.clone().multiply(t)) < 1.5) hurt(p, o, damage);
         }
-        p.getWorld().spawnParticle(Particle.PORTAL, from, 40);
+        plugin.fx.ring(from, 1.2, God.VEYRATH);
+        plugin.fx.line(from.clone().add(0, 1, 0), to.clone().add(0, 1, 0), God.VEYRATH);
         p.teleport(to);
+        plugin.fx.ring(to, 1.2, God.VEYRATH);
         p.getWorld().playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1f);
         plugin.data(p).set("boost", 0);
         return true;
@@ -225,7 +259,7 @@ final class Gods implements Listener {
             plugin.data(o).set("shield", pool);
             start(o, "shieldUntil", seconds);
             plugin.data(o).set("guard", p.getUniqueId().toString());
-            o.getWorld().spawnParticle(Particle.END_ROD, o.getLocation().add(0, 1, 0), 25);
+            plugin.fx.dome(o.getLocation(), 1.4, g);
         }
         if (allies && tier >= 2) start(p, "frail", seconds);
         return true;
@@ -235,6 +269,7 @@ final class Gods implements Listener {
         God g = God.ORYNDOR;
         double radius = plugin.num(g, "radius") + plugin.num(g, "radius-per-tier") * (tier - 1);
         int found = 0;
+        plugin.fx.wave(p.getLocation().add(0, 1, 0), 8, g);
         for (Player o : enemies(p, p.getLocation(), radius)) {
             boolean armoured = Arrays.stream(o.getInventory().getArmorContents()).anyMatch(i -> i != null && !i.isEmpty());
             if (o.hasPotionEffect(PotionEffectType.INVISIBILITY) && armoured) continue;
@@ -255,9 +290,10 @@ final class Gods implements Listener {
         God g = God.DRAVOK;
         if (p.getHealth() <= plugin.num(g, "health-cost")) { Godfall.say(p, "Not enough health."); return false; }
         p.setHealth(p.getHealth() - plugin.num(g, "health-cost"));
-        start(p, "smash", 10);
+        start(p, "smash", plugin.num(g, "smash-seconds"));
+        plugin.fx.helix(p, g);
         if (tier >= 2) {
-            p.getWorld().spawnParticle(Particle.EXPLOSION, p.getLocation(), 6, 2, 0.2, 2);
+            plugin.fx.wave(p.getLocation(), plugin.num(g, "shockwave-radius"), g);
             for (Player o : enemies(p, p.getLocation(), plugin.num(g, "shockwave-radius"))) hurt(p, o, plugin.num(g, "shockwave-damage"));
         }
         return true;
@@ -268,7 +304,9 @@ final class Gods implements Listener {
         int needed = switch (spell) { case "riftwalk" -> 2; case "collapse" -> 3; default -> 1; };
         if (tier < needed) { Godfall.say(p, spell + " needs tier " + needed + "."); return false; }
         if (spell.equals("riftwalk")) {
+            plugin.fx.ring(p.getLocation(), 1.5, g);
             p.teleport(path(p, plugin.num(g, "riftwalk-distance")));
+            plugin.fx.helix(p, g);
             return true;
         }
         var hit = p.getWorld().rayTraceBlocks(p.getEyeLocation(), p.getEyeLocation().getDirection(), plugin.num(g, "range"));
@@ -284,15 +322,16 @@ final class Gods implements Listener {
                 if (!p.isOnline()) { cancel(); return; }
                 t++;
                 if (collapse && t <= 60) {
-                    target.getWorld().spawnParticle(Particle.PORTAL, target, 30);
+                    if (t % 4 == 0) plugin.fx.ring(target, radius * (1 - (t % 20) / 25.0), g);
                     for (Player o : enemies(p, target, radius * 1.5)) {
                         Vector pull = target.toVector().subtract(o.getLocation().toVector());
-                        if (pull.lengthSquared() > 1) o.setVelocity(pull.normalize().multiply(0.3));
+                        if (pull.lengthSquared() > 1) o.setVelocity(pull.normalize().multiply(plugin.num(g, "collapse-pull")));
                     }
                 } else if (!collapse && t <= 20) {
-                    start.getWorld().spawnParticle(Particle.END_ROD, start.add(step), 5);
+                    plugin.fx.ring(start.add(step), 0.5, g);
                 } else {
-                    target.getWorld().spawnParticle(Particle.EXPLOSION, target, 10, 2, 1, 2);
+                    plugin.fx.wave(target, radius, g);
+                    plugin.fx.dome(target, radius / 2, g);
                     target.getWorld().playSound(target, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1f);
                     for (Player o : enemies(p, target, radius)) hurt(p, o, plugin.num(g, collapse ? "collapse-damage" : "starfall-damage"));
                     cancel();

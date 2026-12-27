@@ -24,9 +24,14 @@ public final class Godfall extends JavaPlugin {
     Teams teams;
     Menu menu;
     Combat combat;
+    Fx fx;
+    Essentials essentials;
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        // Adds settings introduced by updates without overwriting yours.
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         try {
             store = new Store(new File(getDataFolder(), "godfall.db").getPath());
         } catch (Exception e) {
@@ -39,11 +44,14 @@ public final class Godfall extends JavaPlugin {
         gods = new Gods(this);
         menu = new Menu(this);
         combat = new Combat(this);
-        for (Object l : List.of(souls, gods, menu, combat))
+        fx = new Fx(this);
+        essentials = new Essentials(this);
+        for (Object l : List.of(souls, gods, menu, combat, essentials))
             getServer().getPluginManager().registerEvents((org.bukkit.event.Listener) l, this);
         souls.registerRecipes();
         teams.refresh();
         getServer().getScheduler().runTaskTimer(this, gods::tick, 20L, 20L);
+        getServer().getScheduler().runTaskTimer(this, essentials::tick, 20L, 10L);
     }
 
     @Override public void onDisable() { if (store != null) store.close(); }
@@ -65,6 +73,7 @@ public final class Godfall extends JavaPlugin {
     @Override public boolean onCommand(CommandSender s, Command c, String label, String[] a) {
         if (c.getName().equals("godfall") && a.length > 0 && a[0].equalsIgnoreCase("admin")) return admin(s, a);
         if (!(s instanceof Player p)) { say(s, "Players only."); return true; }
+        if (essentials.command(p, c.getName(), a)) return true;
         switch (c.getName()) {
             case "balance" -> say(p, "Souls: " + data(p).getInt("souls") + "/" + getConfig().getInt("souls.cap"));
             case "withdraw" -> souls.withdraw(p, a.length == 1 ? parse(a[0]) : -1);
@@ -111,7 +120,7 @@ public final class Godfall extends JavaPlugin {
         Player self = s instanceof Player p ? p : null;
         Player target = a.length > 2 ? Bukkit.getPlayerExact(a[2]) : null;
         God g = a.length > 3 ? God.of(a[3]) : null;
-        if (sub.isEmpty() && self != null) { menu.admin(self, 0); return true; }
+        if (sub.isEmpty() && self != null) { menu.admin(self); return true; }
         if (sub.equals("reload")) { reloadConfig(); souls.registerRecipes(); }
         else if (sub.equals("defaults") && a.length > 2 && a[2].equals("confirm")) {
             new File(getDataFolder(), "config.yml").delete(); saveDefaultConfig(); reloadConfig(); souls.registerRecipes();

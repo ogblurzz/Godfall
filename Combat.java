@@ -40,7 +40,7 @@ final class Combat implements Listener {
         e.setDamage(damage);
 
         if (plugin.tier(a, God.ORYNDOR) >= 3 && ThreadLocalRandom.current().nextDouble(100) < plugin.num(God.ORYNDOR, "invisible-chance-percent"))
-            Gods.effect(a, PotionEffectType.INVISIBILITY, 1, 3);
+            Gods.effect(a, PotionEffectType.INVISIBILITY, 1, plugin.num(God.ORYNDOR, "invisible-seconds"));
 
         long now = Gods.now();
         ad.set("combat", now);
@@ -143,11 +143,11 @@ final class Combat implements Listener {
         var d = plugin.data(k);
         if (plugin.tier(k, God.VEYRATH) >= 1) {
             d.set("streak", d.getInt("streak") + 1);
-            Gods.effect(k, PotionEffectType.SPEED, 3, 6);
-            if (plugin.tier(k, God.VEYRATH) >= 3) plugin.gods.start(k, "boost", 60);
+            Gods.effect(k, PotionEffectType.SPEED, (int) Math.max(1, plugin.num(God.VEYRATH, "kill-speed-level")), plugin.num(God.VEYRATH, "kill-speed-seconds"));
+            if (plugin.tier(k, God.VEYRATH) >= 3) plugin.gods.start(k, "boost", plugin.num(God.VEYRATH, "boost-seconds"));
         }
         if (plugin.tier(k, God.MALACHAR) >= 1) heal(k, plugin.num(God.MALACHAR, "kill-heal"));
-        if (plugin.tier(k, God.DRAVOK) >= 3) Gods.effect(k, PotionEffectType.STRENGTH, 3, plugin.num(God.DRAVOK, "strength-seconds"));
+        if (plugin.tier(k, God.DRAVOK) >= 3) Gods.effect(k, PotionEffectType.STRENGTH, (int) Math.max(1, plugin.num(God.DRAVOK, "kill-strength-level")), plugin.num(God.DRAVOK, "strength-seconds"));
         plugin.save(k);
     }
 

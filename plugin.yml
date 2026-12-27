@@ -7,5 +7,16 @@ commands:
   balance: {description: Show your souls}
   withdraw: {description: Withdraw physical souls, usage: /withdraw <amount>}
   ability: {description: Use a god ability, usage: /ability use <god>}
+  smp: {description: SMP essentials menu}
+  sethome: {description: Save a home}
+  home: {description: Go to a home}
+  delhome: {description: Delete a home}
+  spawn: {description: Go to spawn}
+  tpa: {description: Ask to teleport}
+  tpaccept: {description: Accept a teleport request}
+  back: {description: Return to your last spot}
+  craft: {description: Portable crafting table}
+  trash: {description: Bin items}
+  enderchest: {description: Open your ender chest, aliases: [ec]}
 permissions:
   godfall.admin: {default: op}
