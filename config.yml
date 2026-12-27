@@ -1,0 +1,35 @@
+souls: {cap: 20, kill-reward: 5, death-loss: 1}
+costs: {tier1: 10, tier2: 25, tier3: 50, ascension: 100}
+rules: {attribution-seconds: 15, farm-cooldown-minutes: 30, team-change-combat-seconds: 20, combat-log-kill: true, require-altar-discovery: true, team-size: 5}
+recipes: {cobweb: true, golden-apple: true, soul: true}
+gods:
+  veyrath: {enabled: true, cooldown: 12, distance: 7, boosted-distance: 11, damage: 4, damage-per-kill: 1, max-kill-stacks: 5, speed-tier1: 1, speed-tier2: 2, speed-tier3: 2, haste-tier1: 0, haste-tier2: 0, haste-tier3: 2, kill-speed-level: 3, kill-speed-seconds: 6, boost-seconds: 60}
+  malachar: {enabled: true, cooldown: 45, duration: 8, lifesteal-percent: 15, percent-per-tier: 5, heal-limit: 6, limit-per-tier: 2, kill-heal: 4, fire-resistance-tier1: 1, fire-resistance-tier2: 1, fire-resistance-tier3: 1, extra-hearts-tier1: 0, extra-hearts-tier2: 0, extra-hearts-tier3: 1}
+  aurelion: {enabled: true, cooldown: 60, duration: 6, duration-per-tier: 2, radius: 6, radius-per-tier: 2, shield: 6, shield-per-tier: 2, damage-multiplier: 0.8, health-penalty: 4, vengeance-bonus: 3, vengeance-seconds: 10, resistance-tier1: 1, resistance-tier2: 1, resistance-tier3: 1}
+  oryndor: {enabled: true, cooldown: 30, radius: 40, radius-per-tier: 15, glow-seconds: 6, invisible-chance-percent: 5, weaving-tier1: 1, weaving-tier2: 1, weaving-tier3: 1, invisible-seconds: 3}
+  dravok: {enabled: true, cooldown: 25, bonus-damage: 5, health-cost: 3, shockwave-radius: 4, shockwave-damage: 5, strength-seconds: 8, strength-tier1: 1, strength-tier2: 1, strength-tier3: 1, kill-strength-level: 3, smash-seconds: 10}
+  eclyrius: {enabled: true, cooldown: 30, range: 30, radius: 5, starfall-damage: 10, riftwalk-distance: 12, collapse-damage: 14, speed-tier1: 1, speed-tier2: 1, speed-tier3: 1, fire-resistance-tier1: 1, fire-resistance-tier2: 1, fire-resistance-tier3: 1, extra-hearts-tier1: 5, extra-hearts-tier2: 5, extra-hearts-tier3: 5, collapse-pull: 0.3}
+effects: {particles: true, density: 2}
+essentials:
+  homes: true
+  max-homes: 3
+  spawn: true
+  tpa: true
+  back: true
+  craft: true
+  enderchest: true
+  trash: true
+  warmup-seconds: 3
+  combat-seconds: 20
+  one-player-sleep: true
+  death-coordinates: true
+  coordinates-hud: true
+  auto-replant: true
+  player-heads: true
+  creeper-block-damage: false
+  enderman-griefing: false
+  phantoms: false
+  welcome-message: true
+  pvp: true
+  nether: true
+  end: true
