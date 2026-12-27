@@ -1,0 +1,11 @@
+name: Godfall
+version: 0.1.0
+main: smp.godfall.Godfall
+api-version: '1.21'
+commands:
+  godfall: {description: Godfall menu}
+  balance: {description: Show your souls}
+  withdraw: {description: Withdraw physical souls, usage: /withdraw <amount>}
+  ability: {description: Use a god ability, usage: /ability use <god>}
+permissions:
+  godfall.admin: {default: op}

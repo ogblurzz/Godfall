@@ -1,0 +1,11 @@
+souls: {cap: 20, kill-reward: 5, death-loss: 1}
+costs: {tier1: 10, tier2: 25, tier3: 50, ascension: 100}
+rules: {attribution-seconds: 15, farm-cooldown-minutes: 30, team-change-combat-seconds: 20, combat-log-kill: true, require-altar-discovery: true, team-size: 5}
+recipes: {cobweb: true, golden-apple: true, soul: true}
+gods:
+  veyrath: {enabled: true, cooldown: 12, distance: 7, boosted-distance: 11, damage: 4, damage-per-kill: 1, max-kill-stacks: 5}
+  malachar: {enabled: true, cooldown: 45, duration: 8, lifesteal-percent: 15, percent-per-tier: 5, heal-limit: 6, limit-per-tier: 2, kill-heal: 4}
+  aurelion: {enabled: true, cooldown: 60, duration: 6, duration-per-tier: 2, radius: 6, radius-per-tier: 2, shield: 6, shield-per-tier: 2, damage-multiplier: 0.8, health-penalty: 4, vengeance-bonus: 3, vengeance-seconds: 10}
+  oryndor: {enabled: true, cooldown: 30, radius: 40, radius-per-tier: 15, glow-seconds: 6, invisible-chance-percent: 5}
+  dravok: {enabled: true, cooldown: 25, bonus-damage: 5, health-cost: 3, shockwave-radius: 4, shockwave-damage: 5, strength-seconds: 8}
+  eclyrius: {enabled: true, cooldown: 30, range: 30, radius: 5, starfall-damage: 10, riftwalk-distance: 12, collapse-damage: 14}
